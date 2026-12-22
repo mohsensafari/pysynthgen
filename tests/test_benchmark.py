@@ -27,7 +27,7 @@ def test_peak_memory_records_a_value() -> None:
     assert mem.peak > 0
 
 
-@pytest.mark.parametrize("fmt", ["json", "csv"])
+@pytest.mark.parametrize("fmt", ["json", "jsonl", "csv"])
 def test_benchmark_format_runs(tmp_path, fmt) -> None:
     template = bench.wide_template(200)
     result = bench.benchmark_format(fmt, template, tmp_path / f"b.{fmt}", batch_size=50)

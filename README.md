@@ -3,8 +3,8 @@
 Template-driven synthetic data generation engine.
 
 `pysynthgen` takes a validated JSON template describing a dataset and yields synthetic
-rows as an `Iterator[dict]`, writing them to a configurable sink (JSON, CSV, Parquet,
-or Avro).
+rows as an `Iterator[dict]`, writing them to a configurable sink (JSON, JSON Lines,
+CSV, Parquet, or Avro).
 
 ## Installation
 
@@ -12,8 +12,8 @@ or Avro).
 pip install pysynthgen
 ```
 
-That gives you the engine and the JSON and CSV sinks, which need nothing beyond the
-standard library. Requires Python 3.10+.
+That gives you the engine and the JSON, JSON Lines, and CSV sinks, which need
+nothing beyond the standard library. Requires Python 3.10+.
 
 The Parquet and Avro sinks depend on `pyarrow` and `fastavro`, which are **not**
 installed by default — they are heavy, and most runs don't need them. Pick the extra
@@ -99,7 +99,7 @@ Use `decimal` rather than `float` for money: a float cannot represent most decim
 fractions exactly, and Parquet and Avro both carry a real decimal type that a float
 field cannot reach. `precision` (total digits, max 18 — values are drawn as float64,
 which carries no more) doubles as a hard bound, so no value can overflow the declared
-type. CSV and JSON have no decimal type, so both emit the exact digits as a string.
+type. CSV, JSON, and JSON Lines emit the exact decimal digits as a string.
 
 `sequence` is the usual stand-in for an auto-increment primary key. It is the one
 field that draws no randomness — its value follows from the row's position alone, so
@@ -154,6 +154,7 @@ Command line:
 python -m pysynthgen template.json                     # validate + echo the normalized spec
 python -m pysynthgen template.json --rows 20           # print 20 sample rows as JSON
 python -m pysynthgen template.json --out data.parquet  # generate full dataset to a file
+python -m pysynthgen template.json --out data.jsonl    # one JSON object per line
 python -m pysynthgen template.json --out data --format avro
 ```
 
@@ -166,9 +167,15 @@ selects one by name.
 | format | extension | dependency |
 |--------|-----------|------------|
 | `json` | `.json` | stdlib (streamed JSON array) |
+| `jsonl` | `.jsonl`, `.ndjson` | stdlib (JSON Lines) |
 | `csv` | `.csv` | stdlib (`delimiter`/`quotechar` configurable) |
 | `parquet` | `.parquet`, `.pq` | `pyarrow` — `pysynthgen[parquet]` |
 | `avro` | `.avro` | `fastavro` — `pysynthgen[avro]` |
+
+Use `build_sink("jsonl", path)` or `--format jsonl` to stream one JSON object per
+line without an enclosing array. Each line can be parsed independently. Dates and
+datetimes use ISO strings, exact decimal values are strings, and nulls remain
+`null`. Zero rows produce an empty file.
 
 Notes: parquet/avro infer their schema from the first batch with all columns
 nullable; avro writes naive datetimes as UTC so output is deterministic across
@@ -218,6 +225,6 @@ release, and publishes to PyPI. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - ✅ Template schema + loader (Pydantic, validated)
 - ✅ Generation engine — generators + `SynthEngine`
-- ✅ File sinks — json, csv, parquet, avro
+- ✅ File sinks — json, jsonl, csv, parquet, avro
 - ⬜ More sinks (DB table, Kafka)
 - ⬜ Multi-table / linked-entity generation

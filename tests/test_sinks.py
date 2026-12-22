@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import tracemalloc
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -37,7 +38,7 @@ def _rows(null_field: bool = False) -> list[dict]:
     return list(SynthEngine(spec).iter_rows())
 
 
-ALL_FORMATS = ["json", "csv", "parquet", "avro"]
+ALL_FORMATS = ["json", "jsonl", "csv", "parquet", "avro"]
 
 
 @pytest.mark.parametrize("fmt", ALL_FORMATS)
@@ -73,6 +74,50 @@ def test_json_content_matches(tmp_path) -> None:
     assert data[0]["id"] == rows[0]["id"]
     # datetime serialized as ISO string
     assert data[0]["created_at"] == rows[0]["created_at"].isoformat()
+
+
+@pytest.mark.parametrize("suffix", [".jsonl", ".ndjson"])
+def test_jsonl_roundtrip(tmp_path, suffix) -> None:
+    path = tmp_path / f"rows{suffix}"
+    assert format_from_path(path) == "jsonl"
+    sink = build_sink("jsonl", path)
+    rows = _rows(null_field=True)[:5]
+    rows[0]["text"] = "two\nlines · café"
+    rows[0]["price"] = Decimal("1.10")
+    assert sink.write(iter(rows), batch_size=2) == str(path)
+    assert path.read_bytes().endswith(b"\n")
+    back = _read_rows("jsonl", str(path))
+    assert back == [
+        {
+            **row,
+            "created_at": row["created_at"].isoformat(),
+            "day": row["day"].isoformat(),
+            "price": str(row["price"]),
+        }
+        for row in rows
+    ]
+
+
+def test_jsonl_empty_output(tmp_path) -> None:
+    path = tmp_path / "empty.jsonl"
+    sink = build_sink("jsonl", path)
+    assert sink.finalize() == str(path)
+    assert path.read_bytes() == b""
+
+
+def test_jsonl_does_not_buffer_the_dataset(tmp_path) -> None:
+    if tracemalloc.is_tracing():
+        pytest.skip("cannot isolate peak allocations while tracing is already active")
+    sink = build_sink("jsonl", tmp_path / "stream.jsonl")
+    # 8 MiB of distinct payloads, with only 64 KiB in each batch.
+    rows = ({"text": f"{i:04096d}"} for i in range(2048))
+    tracemalloc.start()
+    try:
+        sink.write(rows, batch_size=16)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 2 * 1024 * 1024
 
 
 def test_parquet_preserves_types(tmp_path) -> None:
@@ -219,6 +264,9 @@ def test_empty_write_produces_valid_file(tmp_path) -> None:
 def _read_rows(fmt: str, path: str) -> list[dict]:
     if fmt == "json":
         return json.loads(open(path).read())
+    if fmt == "jsonl":
+        with open(path, encoding="utf-8") as fo:
+            return [json.loads(line) for line in fo]
     if fmt == "csv":
         with open(path, newline="") as fo:
             return list(csv.DictReader(fo))

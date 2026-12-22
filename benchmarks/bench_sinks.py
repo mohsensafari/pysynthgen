@@ -42,7 +42,7 @@ except ImportError:
 
 from pysynthgen import SynthEngine, build_sink, load_and_validate_template
 
-ALL_FORMATS = ["json", "csv", "parquet", "avro"]
+ALL_FORMATS = ["json", "jsonl", "csv", "parquet", "avro"]
 
 
 # Long text values used by "blob" category fields. Categories are cheap to draw

@@ -15,11 +15,13 @@ from pysynthgen.sinks.avro_sink import AvroSink
 from pysynthgen.sinks.base import BaseSink, Row
 from pysynthgen.sinks.csv_sink import CsvSink
 from pysynthgen.sinks.json_sink import JsonSink
+from pysynthgen.sinks.jsonl_sink import JsonlSink
 from pysynthgen.sinks.parquet_sink import ParquetSink
 
 # Factory callables: each takes a path plus format-specific keyword options.
 SINK_REGISTRY: dict[str, Callable[..., BaseSink]] = {
     "json": JsonSink,
+    "jsonl": JsonlSink,
     "csv": CsvSink,
     "parquet": ParquetSink,
     "avro": AvroSink,
@@ -28,6 +30,8 @@ SINK_REGISTRY: dict[str, Callable[..., BaseSink]] = {
 # Map common file extensions to a format, for convenience.
 _EXTENSIONS = {
     ".json": "json",
+    ".jsonl": "jsonl",
+    ".ndjson": "jsonl",
     ".csv": "csv",
     ".parquet": "parquet",
     ".pq": "parquet",
@@ -62,6 +66,7 @@ __all__ = [
     "BaseSink",
     "Row",
     "JsonSink",
+    "JsonlSink",
     "CsvSink",
     "ParquetSink",
     "AvroSink",
